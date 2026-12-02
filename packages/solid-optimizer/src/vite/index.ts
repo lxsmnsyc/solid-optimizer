@@ -25,7 +25,7 @@ import type { Options as SolidPluginOptions } from '@solidjs/vite-plugin';
 import solidPlugin from '@solidjs/vite-plugin';
 import type { Node, Program } from 'oxc-parser';
 import type { Plugin, ResolvedConfig, Rollup } from 'vite';
-import { createFilter, minifySync, transformWithOxc } from 'vite';
+import { createFilter, createIdResolver, minifySync, transformWithOxc } from 'vite';
 import type { CompileOptions, CompileResult, ModuleConstants } from '../compile';
 import { compile, readModuleConstants } from '../compile';
 import { collectParents, forEachChild, isIntrinsicTag, parse } from '../ast';
@@ -52,6 +52,8 @@ import {
   readMarkers,
   repairJSXSequences,
 } from './runtime';
+
+type IdResolver = ReturnType<typeof createIdResolver>;
 
 export interface OptimizerOptions extends Pick<
   CompileOptions,
@@ -397,6 +399,7 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
   };
 
   let config: ResolvedConfig | undefined;
+  let idResolver: IdResolver | undefined;
   /** The `define` entries and `import.meta.env` values every environment shares. */
   let globals: Record<string, Primitive> = {};
   let compiler: Compiler | undefined;
@@ -847,7 +850,7 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
         const resolving = [];
         for (const source of runtimeImportSources(program)) {
           if (!moduleSources.includes(source) && !source.startsWith('node:')) {
-            resolving.push(context.resolve(source, id));
+            resolving.push(resolveForWalk(context, source, id));
           }
         }
         const resolved = await Promise.all(resolving);
@@ -862,6 +865,33 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
       localImports.set(id, pending);
     }
     return pending;
+  }
+
+  /**
+   * Resolves an import of a file on disk, for the walks that read imports from files. The import may never reach the
+   * bundler: a framework plugin can compile it away first, like the server-only imports of a
+   * module whose server functions become client stubs. Other plugins' `resolveId` hooks can
+   * act on every resolution they see, and TanStack Start's import protection reports one of
+   * those imports as a violation. So aliases and files are resolved without plugin hooks, and
+   * only what that cannot resolve, like a virtual module, goes through the plugins.
+   */
+  async function resolveForWalk(
+    context: Rollup.PluginContext,
+    source: string,
+    importer: string,
+  ): Promise<{ id: string; external: boolean | 'absolute' | 'relative' } | null> {
+    const environment = (context as { environment?: Parameters<IdResolver>[0] }).environment;
+    if (config && environment) {
+      idResolver ??= createIdResolver(config);
+      const id = await idResolver(environment, source, importer);
+      // It returns a runtime built-in, like `cloudflare:workers`, as its own id. Only a file
+      // path is a module to read. Anything else gets the plugins' answer, which marks a
+      // built-in external.
+      if (id !== undefined && path.isAbsolute(stripQuery(id))) {
+        return { id, external: false };
+      }
+    }
+    return context.resolve(source, importer);
   }
 
   /** Whether `from` imports `to`, directly or through other modules. */
@@ -1009,7 +1039,7 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
         }
         return buildUsageIndex(known ? scriptIds : [], {
           resolve: async (source, importer) => {
-            const resolved = await context.resolve(source, importer);
+            const resolved = await resolveForWalk(context, source, importer);
             return !resolved || resolved.external || resolved.id.includes('/node_modules/')
               ? undefined
               : resolved.id;
