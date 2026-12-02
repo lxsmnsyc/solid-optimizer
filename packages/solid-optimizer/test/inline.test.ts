@@ -165,6 +165,53 @@ export const App = () => { onSettled(start); return <p><time /></p>; };
 `);
   });
 
+  it('waits for statements moved into a callback inside another call', () => {
+    // The inner call moves its statements into the <For> callback, which sits in the outer
+    // call's children. The outer call is copied in the next pass, once that callback holds them.
+    const code = `
+import { createUniqueId, For } from 'solid-js';
+function Section(props) {
+  const id = createUniqueId();
+  return <section aria-labelledby={id}><h3 id={id}>{props.title}</h3><div>{props.children}</div></section>;
+}
+export function Parts(props) {
+  return (
+    <Section title="Outer">
+      <For each={props.items}>{(item) => (<Section title={item.name}><p>inner</p></Section>)}</For>
+    </Section>
+  );
+}
+`;
+    const output = optimize(code, { fold: false, conditionals: false, alwaysInline: true });
+    expect(output).not.toContain('<Section');
+    expect(output).toContain('(item) => { const id$');
+    expect(() => lower(output)).not.toThrow();
+    expect(() => lower(output, 'ssr')).not.toThrow();
+  });
+
+  it('waits for statements moved into a return inside another call', () => {
+    const code = `
+import { createUniqueId, For } from 'solid-js';
+function Section(props) {
+  const id = createUniqueId();
+  return <section aria-labelledby={id}>{props.children}</section>;
+}
+export function Parts(props) {
+  return (
+    <Section>
+      <For each={props.items}>{(item) => {
+        const label = item.name;
+        return <Section><p>{label}</p></Section>;
+      }}</For>
+    </Section>
+  );
+}
+`;
+    const output = optimize(code, { fold: false, conditionals: false, alwaysInline: true });
+    expect(output).not.toContain('<Section');
+    expect(() => lower(output)).not.toThrow();
+  });
+
   it('moves statements to the return that holds the call', () => {
     const code = `
 function First(props) {

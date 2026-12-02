@@ -2638,8 +2638,14 @@ class Inliner {
     // from its new body. A copy made now would miss what was inlined into it.
     const changedBodies = new Set<Component>(this.findTransparentProviders(components, sites));
     const worthwhile = this.worthwhileComponents(sites, changedBodies, otherUses);
+    // The hosts that copies made in this pass moved statements into. They are written at the
+    // end of the pass, so an outer call holding one copies it in the next pass instead: a
+    // copy made now would miss the statements, and writing them later would edit text the
+    // outer copy has already replaced.
+    const pendingHosts: Node[] = [];
     for (const site of inBodyOrder(sites)) {
-      const postponed = changedBodies.has(site.component);
+      const holdsPendingHost = pendingHosts.some((host) => isWithin(host, site.element));
+      const postponed = changedBodies.has(site.component) || holdsPendingHost;
       // Each copy is made now, so it takes in the call sites inside it that
       // were inlined before it.
       const copy =
@@ -2650,6 +2656,9 @@ class Inliner {
       if (copy) {
         this.commit(copy);
         this.changed = true;
+        if (copy.host) {
+          pendingHosts.push(copy.host.fn);
+        }
         const elements = inlined.get(site.component) ?? [];
         elements.push(site.element);
         inlined.set(site.component, elements);
