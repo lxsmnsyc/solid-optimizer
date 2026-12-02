@@ -28,6 +28,14 @@ export const A = () => <main><Title label="a" /></main>;`),
     ).toEqual([]);
   });
 
+  it('names a member tag inside a call that was inlined', () => {
+    // The report runs after the pass edits the code, so it reads names from the original.
+    expect(
+      reasons(`function Card(props) { return <section>{props.children}</section>; }
+export const A = () => <main><Card><Menu.Item label="a" /></Card></main>;`),
+    ).toEqual(['inline:member-tag:Menu.Item']);
+  });
+
   it('gives the reason a component is turned down at each call', () => {
     expect(
       reasons(

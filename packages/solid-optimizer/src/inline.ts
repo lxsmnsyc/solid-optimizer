@@ -2757,7 +2757,8 @@ class Inliner {
   ): { reason: string; name: string } | undefined {
     const tag = element.openingElement.name;
     if (tag.type === 'JSXMemberExpression') {
-      return { reason: 'member-tag', name: getText(this.context, tag).code };
+      // The pass has edited the code by now, so the name comes from the original.
+      return { reason: 'member-tag', name: this.context.code.slice(tag.start, tag.end) };
     }
     if (tag.type !== 'JSXIdentifier' || !isCapitalized(tag.name)) {
       return undefined;
