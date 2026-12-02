@@ -14,7 +14,7 @@
  *   differently, and hydration needs both to render the same tree, so
  *   hydrating builds only optimize within a module.
  */
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -515,6 +515,21 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
    * The module an import resolves to, when its constants can be read, and
    * whether it has JSX. Dependencies are skipped to keep the build fast.
    */
+  /**
+   * Whether `id` names a file in the project that does not exist. An alias can resolve a
+   * Babel macro module, which a later plugin compiles away, to such a path. Loading it fails
+   * the build even when the error is caught, and it has nothing to read, so it is left to the
+   * bundler. A virtual module has an id that is not a project path, and is still loaded.
+   */
+  async function isMissingProjectFile(id: string): Promise<boolean> {
+    const file = stripQuery(id);
+    const root = config?.root ?? process.cwd();
+    const relative = path.relative(root, file);
+    const inProject =
+      path.isAbsolute(file) && !relative.startsWith('..') && !path.isAbsolute(relative);
+    return inProject && !(await fileExists(file));
+  }
+
   async function resolveConstantModule(
     context: Rollup.PluginContext,
     specifier: string,
@@ -525,6 +540,9 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
     }
     const resolved = await context.resolve(specifier, importer);
     if (!resolved || resolved.external || resolved.id.includes('/node_modules/')) {
+      return undefined;
+    }
+    if (await isMissingProjectFile(resolved.id)) {
       return undefined;
     }
     return { id: resolved.id, jsx: isJSXModule(resolved.id) };
@@ -782,7 +800,7 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
     try {
       return await readFile(stripQuery(id), 'utf8');
     } catch {
-      if (isJSXModule(id)) {
+      if (isJSXModule(id) || (await isMissingProjectFile(id))) {
         return undefined;
       }
     }
@@ -1746,4 +1764,13 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
   };
 
   return [modulePlugin, ...plugins, moduleTypePlugin, chunkPlugin];
+}
+
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return true;
+  } catch {
+    return false;
+  }
 }

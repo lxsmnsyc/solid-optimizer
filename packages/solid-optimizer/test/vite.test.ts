@@ -335,6 +335,40 @@ describe('solid-optimizer/vite', () => {
     }
   });
 
+  it('builds when an import it reads for constants cannot be loaded', async () => {
+    // Like a Babel macro: the import resolves to a file that does not exist, and a later
+    // plugin compiles it away. Folding learns nothing from it, but must not fail the build.
+    const macro: Plugin[] = [
+      {
+        name: 'resolve-macro',
+        enforce: 'pre',
+        resolveId: (id) =>
+          id === 'macro:i18n' ? path.join(fixtures, 'unloadable-macro/src/i18n-macro.ts') : null,
+      },
+      {
+        name: 'compile-macro',
+        // Like the real macro plugin, it runs on every module, copies included.
+        transform: (code, id) =>
+          id.endsWith('.tsx')
+            ? code
+                .replace(/import \{ t \} from ["'][^"']*(?:macro:i18n|i18n-macro\.ts)["'];?/, '')
+                .replaceAll(/\bt\((["'][^"']*["'])\)/g, '$1')
+            : null,
+      },
+    ];
+    for (const mode of ['auto', 'module'] as const) {
+      // oxlint-disable-next-line no-await-in-loop
+      const chunks = await bundle(
+        'unloadable-macro',
+        { optimizer: { mode } },
+        undefined,
+        {},
+        macro,
+      );
+      expect(chunks.map((chunk) => chunk.code).join('\n')).toContain('Hello');
+    }
+  });
+
   describe('a listed package that imports the app back through a virtual module', () => {
     // `theme-host` re-exports the app's `Layout` from a virtual module, like
     // a docs framework does with its theme, and `Layout` renders the
