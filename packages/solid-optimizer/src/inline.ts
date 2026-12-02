@@ -210,6 +210,8 @@ interface PreparedSite {
   readonly host: { fn: Node; host: Host } | undefined;
   readonly statements: Content[];
   readonly root: Text;
+  /** What replaces the call, when it is not `root`: a fragment root's children. */
+  readonly spliced?: Text;
 }
 
 function isWithin(node: Node, container: Node): boolean {
@@ -1641,11 +1643,21 @@ class Inliner {
       const text = copy.slice(first.start, last.end);
       statements.push(text.code.endsWith(';') ? text : joinText`${text};`);
     }
+    // Solid's JSX transform only takes a fragment at the top of an expression, so a fragment
+    // root that lands among an element's children gives them its own children instead.
+    const { root } = component;
+    const parent = this.context.parents.get(element);
+    const spliceChildren =
+      root.type === 'JSXFragment' &&
+      (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment');
     return {
       element,
       host,
       statements,
-      root: copy.slice(component.root.start, component.root.end),
+      root: copy.slice(root.start, root.end),
+      spliced: spliceChildren
+        ? copy.slice(root.openingFragment.end, root.closingFragment.start)
+        : undefined,
     };
   }
 
@@ -1661,7 +1673,7 @@ class Inliner {
    * Writes a prepared copy over its call site.
    */
   private commit(site: PreparedSite): void {
-    this.context.s.overwrite(site.element.start, site.element.end, site.root);
+    this.context.s.overwrite(site.element.start, site.element.end, site.spliced ?? site.root);
     if (site.host) {
       this.addToHost(site.host, site.statements);
     }
