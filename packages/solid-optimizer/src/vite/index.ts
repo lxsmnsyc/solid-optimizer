@@ -515,10 +515,6 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
   }
 
   /**
-   * The module an import resolves to, when its constants can be read, and
-   * whether it has JSX. Dependencies are skipped to keep the build fast.
-   */
-  /**
    * Whether `id` names a file in the project that does not exist. An alias can resolve a
    * Babel macro module, which a later plugin compiles away, to such a path. Loading it fails
    * the build even when the error is caught, and it has nothing to read, so it is left to the
@@ -533,6 +529,10 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
     return inProject && !(await fileExists(file));
   }
 
+  /**
+   * The module an import resolves to, when its constants can be read, and
+   * whether it has JSX. Dependencies are skipped to keep the build fast.
+   */
   async function resolveConstantModule(
     context: Rollup.PluginContext,
     specifier: string,
@@ -868,12 +868,13 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
   }
 
   /**
-   * Resolves an import of a file on disk, for the walks that read imports from files. The import may never reach the
-   * bundler: a framework plugin can compile it away first, like the server-only imports of a
-   * module whose server functions become client stubs. Other plugins' `resolveId` hooks can
-   * act on every resolution they see, and TanStack Start's import protection reports one of
-   * those imports as a violation. So aliases and files are resolved without plugin hooks, and
-   * only what that cannot resolve, like a virtual module, goes through the plugins.
+   * Resolves an import of a file on disk, for the walks that read imports from files. The
+   * import may never reach the bundler: a framework plugin can compile it away first, like
+   * the server-only imports of a module whose server functions become client stubs. Other
+   * plugins' `resolveId` hooks can act on every resolution they see, and TanStack Start's
+   * import protection reports one of those imports as a violation. So aliases and files are
+   * resolved without plugin hooks. Anything that is not a file path, like a virtual module or
+   * a runtime built-in, goes through the plugins.
    */
   async function resolveForWalk(
     context: Rollup.PluginContext,
