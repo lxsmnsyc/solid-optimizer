@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compile } from '../src';
 import { lower, optimize, templateCount } from './utils';
 
 function inlined(code: string): string {
@@ -183,6 +184,32 @@ export function Form(props) {
 `);
     expect(() => lower(inlined(code))).not.toThrow();
     expect(() => lower(inlined(code), 'ssr')).not.toThrow();
+  });
+
+  it('keeps the call when a fragment root starts or ends with text', () => {
+    // Spliced into the element, that text would join the text around the
+    // call, and JSX would collapse the joined run differently.
+    const code = `
+function Label() {
+  return <>
+    hello
+  </>;
+}
+export function Form() {
+  return <p>a<Label />b</p>;
+}
+`;
+    const output = optimize(code, { fold: false, conditionals: false, alwaysInline: true });
+    expect(output).toContain('<Label />');
+    expect(
+      compile(code, {
+        sourceMap: false,
+        fold: false,
+        conditionals: false,
+        alwaysInline: true,
+        report: true,
+      }).skipped,
+    ).toContainEqual({ pass: 'inline', reason: 'fragment-text', name: 'Label' });
   });
 
   it('keeps a fragment root where the call is the whole expression', () => {

@@ -1650,6 +1650,16 @@ class Inliner {
     const spliceChildren =
       root.type === 'JSXFragment' &&
       (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment');
+    // Visible text at the fragment's edge would join the text around the call, and JSX
+    // collapses the joined run differently: `a<Label />b` with `<>\n  hello\n</>` would
+    // render `a hello b`.
+    if (spliceChildren) {
+      const edges = [root.children.at(0), root.children.at(-1)];
+      if (edges.some((child) => child?.type === 'JSXText' && /\S/.test(child.value))) {
+        this.reason = 'fragment-text';
+        return undefined;
+      }
+    }
     return {
       element,
       host,
