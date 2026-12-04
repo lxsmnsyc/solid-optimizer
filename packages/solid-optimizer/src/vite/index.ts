@@ -1591,6 +1591,8 @@ export default function solidOptimizer(options: Options = {}): Plugin[] {
     configResolved(resolved) {
       config = resolved;
       globals = sharedGlobals(resolved);
+      // The resolver captures the config, so a new config needs a new one.
+      idResolver = undefined;
     },
     buildStart() {
       moduleConstants.clear();
