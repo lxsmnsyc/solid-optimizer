@@ -210,6 +210,21 @@ export function Form() {
         report: true,
       }).skipped,
     ).toContainEqual({ pass: 'inline', reason: 'fragment-text', name: 'Label' });
+
+    // Spaces with no line break are kept text too.
+    const spaced = `
+function Pair() {
+  return <> <b>x</b> </>;
+}
+export function App() {
+  return <div>
+    <Pair />
+  </div>;
+}
+`;
+    expect(optimize(spaced, { fold: false, conditionals: false, alwaysInline: true })).toContain(
+      '<Pair />',
+    );
   });
 
   it('keeps a fragment root where the call is the whole expression', () => {

@@ -1650,12 +1650,14 @@ class Inliner {
     const spliceChildren =
       root.type === 'JSXFragment' &&
       (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment');
-    // Visible text at the fragment's edge would join the text around the call, and JSX
-    // collapses the joined run differently: `a<Label />b` with `<>\n  hello\n</>` would
-    // render `a hello b`.
+    // Edge text that JSX keeps would join the text around the call, and JSX collapses the
+    // joined run differently: `a<Label />b` with `<>\n  hello\n</>` would render `a hello b`.
+    // JSX keeps text with a non-space character, and space-only text with no line break.
     if (spliceChildren) {
       const edges = [root.children.at(0), root.children.at(-1)];
-      if (edges.some((child) => child?.type === 'JSXText' && /\S/.test(child.value))) {
+      const kept = (value: string): boolean =>
+        /\S/.test(value) || (value !== '' && !value.includes('\n'));
+      if (edges.some((child) => child?.type === 'JSXText' && kept(child.value))) {
         this.reason = 'fragment-text';
         return undefined;
       }
