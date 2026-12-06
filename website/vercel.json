@@ -11,13 +11,8 @@
   "outputDirectory": "dist/client",
   "redirects": [
     {
-      "source": "/",
-      "destination": "https://solid-optimizer.pages.dev/",
-      "permanent": true
-    },
-    {
-      "source": "/:path*",
-      "destination": "https://solid-optimizer.pages.dev/:path*",
+      "source": "/:path(.*)",
+      "destination": "https://solid-optimizer.pages.dev/:path",
       "permanent": true
     }
   ]
