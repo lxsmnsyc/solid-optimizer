@@ -17,7 +17,7 @@ const ISOLATION_HEADERS = {
 /**
  * `preview.headers` misses the index page of a folder, such as `/repl/`, so the
  * REPL there is not isolated. This sets the headers on every preview response.
- * Vercel sets them in vercel.json.
+ * Cloudflare Pages sets them from public/_headers.
  */
 function isolatePreview(): Plugin {
   return {
@@ -37,13 +37,9 @@ function isolatePreview(): Plugin {
 // dependency of this site, not of the parser, so point the name at it.
 const OXC_BINDING = path.dirname(require.resolve('@oxc-parser/binding-wasm32-wasi/package.json'));
 
-// Link previews need absolute URLs. Vercel sets the production domain at
-// build time. `SITE_URL` overrides it, for a preview or another host.
-const SITE_URL =
-  process.env.SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : 'https://solid-optimizer.vercel.app');
+// Link previews need absolute URLs. `SITE_URL` overrides the production
+// domain, for a preview or another host.
+const SITE_URL = process.env.SITE_URL ?? 'https://solid-optimizer.pages.dev';
 
 export default defineConfig({
   // The site is built with the optimizer it shows. Start mode renders each
