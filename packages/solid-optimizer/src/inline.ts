@@ -210,6 +210,8 @@ interface PreparedSite {
   readonly host: { fn: Node; host: Host } | undefined;
   readonly statements: Content[];
   readonly root: Text;
+  /** What replaces the call, when it is not `root`: a fragment root's children. */
+  readonly spliced?: Text;
 }
 
 function isWithin(node: Node, container: Node): boolean {
@@ -1641,11 +1643,33 @@ class Inliner {
       const text = copy.slice(first.start, last.end);
       statements.push(text.code.endsWith(';') ? text : joinText`${text};`);
     }
+    // Solid's JSX transform only takes a fragment at the top of an expression, so a fragment
+    // root that lands among an element's children gives them its own children instead.
+    const { root } = component;
+    const parent = this.context.parents.get(element);
+    const spliceChildren =
+      root.type === 'JSXFragment' &&
+      (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment');
+    // Edge text that JSX keeps would join the text around the call, and JSX collapses the
+    // joined run differently: `a<Label />b` with `<>\n  hello\n</>` would render `a hello b`.
+    // JSX keeps text with a non-space character, and space-only text with no line break.
+    if (spliceChildren) {
+      const edges = [root.children.at(0), root.children.at(-1)];
+      const kept = (value: string): boolean =>
+        /\S/.test(value) || (value !== '' && !value.includes('\n'));
+      if (edges.some((child) => child?.type === 'JSXText' && kept(child.value))) {
+        this.reason = 'fragment-text';
+        return undefined;
+      }
+    }
     return {
       element,
       host,
       statements,
-      root: copy.slice(component.root.start, component.root.end),
+      root: copy.slice(root.start, root.end),
+      spliced: spliceChildren
+        ? copy.slice(root.openingFragment.end, root.closingFragment.start)
+        : undefined,
     };
   }
 
@@ -1661,7 +1685,7 @@ class Inliner {
    * Writes a prepared copy over its call site.
    */
   private commit(site: PreparedSite): void {
-    this.context.s.overwrite(site.element.start, site.element.end, site.root);
+    this.context.s.overwrite(site.element.start, site.element.end, site.spliced ?? site.root);
     if (site.host) {
       this.addToHost(site.host, site.statements);
     }
@@ -2638,8 +2662,14 @@ class Inliner {
     // from its new body. A copy made now would miss what was inlined into it.
     const changedBodies = new Set<Component>(this.findTransparentProviders(components, sites));
     const worthwhile = this.worthwhileComponents(sites, changedBodies, otherUses);
+    // The hosts that copies made in this pass moved statements into. They are written at the
+    // end of the pass, so an outer call holding one copies it in the next pass instead: a
+    // copy made now would miss the statements, and writing them later would edit text the
+    // outer copy has already replaced.
+    const pendingHosts: Node[] = [];
     for (const site of inBodyOrder(sites)) {
-      const postponed = changedBodies.has(site.component);
+      const holdsPendingHost = pendingHosts.some((host) => isWithin(host, site.element));
+      const postponed = changedBodies.has(site.component) || holdsPendingHost;
       // Each copy is made now, so it takes in the call sites inside it that
       // were inlined before it.
       const copy =
@@ -2650,6 +2680,9 @@ class Inliner {
       if (copy) {
         this.commit(copy);
         this.changed = true;
+        if (copy.host) {
+          pendingHosts.push(copy.host.fn);
+        }
         const elements = inlined.get(site.component) ?? [];
         elements.push(site.element);
         inlined.set(site.component, elements);
@@ -2736,7 +2769,8 @@ class Inliner {
   ): { reason: string; name: string } | undefined {
     const tag = element.openingElement.name;
     if (tag.type === 'JSXMemberExpression') {
-      return { reason: 'member-tag', name: getText(this.context, tag).code };
+      // The pass has edited the code by now, so the name comes from the original.
+      return { reason: 'member-tag', name: this.context.code.slice(tag.start, tag.end) };
     }
     if (tag.type !== 'JSXIdentifier' || !isCapitalized(tag.name)) {
       return undefined;

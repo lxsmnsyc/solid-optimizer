@@ -335,6 +335,110 @@ describe('solid-optimizer/vite', () => {
     }
   });
 
+  it('builds when an import it reads for constants cannot be loaded', async () => {
+    // Like a Babel macro: the import resolves to a file that does not exist, and a later
+    // plugin compiles it away. Folding learns nothing from it, but must not fail the build.
+    const macro: Plugin[] = [
+      {
+        name: 'resolve-macro',
+        enforce: 'pre',
+        resolveId: (id) =>
+          id === 'macro:i18n' ? path.join(fixtures, 'unloadable-macro/src/i18n-macro.ts') : null,
+      },
+      {
+        name: 'compile-macro',
+        // Like the real macro plugin, it runs on every module, copies included.
+        transform: (code, id) =>
+          id.endsWith('.tsx')
+            ? code
+                .replace(/import \{ t \} from ["'][^"']*(?:macro:i18n|i18n-macro\.ts)["'];?/, '')
+                .replaceAll(/\bt\((["'][^"']*["'])\)/g, '$1')
+            : null,
+      },
+    ];
+    for (const mode of ['auto', 'module'] as const) {
+      // oxlint-disable-next-line no-await-in-loop
+      const chunks = await bundle(
+        'unloadable-macro',
+        { optimizer: { mode } },
+        undefined,
+        {},
+        macro,
+      );
+      expect(chunks.map((chunk) => chunk.code).join('\n')).toContain('Hello');
+    }
+  });
+
+  it('does not resolve imports that another plugin compiles away before bundling', async () => {
+    // Like a framework's server functions: `api.ts` loses its import of `./secret` in the
+    // client build. A plugin that guards imports at resolution, as TanStack Start's import
+    // protection does, must not see that import because the optimizer looked for cycles.
+    const resolvedSecret: string[] = [];
+    const plugins: Plugin[] = [
+      {
+        name: 'guard-secret',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (source === './secret') {
+            resolvedSecret.push(importer ?? '');
+          }
+          return null;
+        },
+      },
+      {
+        name: 'client-stub',
+        enforce: 'pre',
+        transform: (_code, id) =>
+          id.endsWith('/api.ts') ? 'export function loadGreeting() { return "Hello"; }\n' : null,
+      },
+    ];
+    for (const mode of ['off', 'auto', 'module'] as const) {
+      resolvedSecret.length = 0;
+      // oxlint-disable-next-line no-await-in-loop
+      const chunks = await bundle(
+        'compiled-away-import',
+        { optimizer: mode === 'off' ? false : { mode } },
+        undefined,
+        {},
+        plugins,
+      );
+      expect(chunks.map((chunk) => chunk.code).join('\n')).not.toContain('server only');
+      expect({ mode, resolvedSecret }).toEqual({ mode, resolvedSecret: [] });
+    }
+  });
+
+  it('leaves a runtime built-in to the bundler when it looks for cycles', async () => {
+    // Vite's resolver returns a built-in such as `cloudflare:workers` as its own id. Loading
+    // it never settles, so the cycle check must not treat it as a module to read.
+    const builtins: Plugin = {
+      name: 'runtime-builtins',
+      config: () => ({
+        resolve: { builtins: ['runtime:env'] },
+        build: { rolldownOptions: { external: ['runtime:env'] } },
+        ssr: { external: ['runtime:env'] },
+      }),
+    };
+    // A server build, where Vite returns built-ins as their own ids.
+    for (const mode of ['auto', 'module'] as const) {
+      // oxlint-disable-next-line no-await-in-loop
+      const result = await Promise.race([
+        bundle(
+          'builtin-import',
+          { ssr: true, optimizer: { mode } },
+          { server: 'src/entry-server.tsx' },
+          {},
+          [builtins],
+        ),
+        new Promise<'timeout'>((resolve) => {
+          setTimeout(() => {
+            resolve('timeout');
+          }, 10_000);
+        }),
+      ]);
+      expect({ mode, timedOut: result === 'timeout' }).toEqual({ mode, timedOut: false });
+    }
+  });
+
   describe('a listed package that imports the app back through a virtual module', () => {
     // `theme-host` re-exports the app's `Layout` from a virtual module, like
     // a docs framework does with its theme, and `Layout` renders the
