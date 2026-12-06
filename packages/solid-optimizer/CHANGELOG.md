@@ -1,5 +1,15 @@
 # solid-optimizer
 
+## 1.1.1
+
+### Patch Changes
+
+- 5927683: Inline a component that returns a fragment as its children when the call sits among an element's children, since Solid's JSX transform rejects a fragment there. A fragment that starts or ends with text keeps its call (`fragment-text`), since its text would join the text around the call.
+- 71bb63f: Skip an import that resolves to a missing file in the project, like a Babel macro module a later plugin compiles away, instead of failing the build with `UNLOADABLE_DEPENDENCY`.
+- d1addfa: Wait a pass before copying a call that holds a callback or return another copy moved statements into, instead of failing with `cannot split a chunk that has already been edited` or writing statements into a JSX child.
+- 155722a: Read a member tag's name from the original code in the skip report, instead of failing on text the pass already edited.
+- 5cdc349: Resolve the imports read from files on disk, for the cycle check and the usage index, without other plugins' `resolveId` hooks where aliases and paths are enough. A framework can compile those imports away before bundling, and import guards such as TanStack Start's import protection reported them as violations.
+
 ## 1.1.0
 
 ### Minor Changes

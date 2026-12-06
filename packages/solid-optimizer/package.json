@@ -1,6 +1,6 @@
 {
   "name": "solid-optimizer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Experimental compile-time optimizer for SolidJS",
   "keywords": [
     "compiler",
