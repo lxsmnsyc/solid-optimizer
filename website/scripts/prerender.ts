@@ -1,7 +1,7 @@
 /**
  * Prerenders every page of the built site into static HTML. `vite build`
  * writes the server handler to `dist/server`. This calls it for each route and
- * writes the answer into `dist/client`, which is what Vercel serves. The
+ * writes the answer into `dist/client`, which is what Cloudflare Pages serves. The
  * client then hydrates the HTML.
  *
  * Usage: `node scripts/prerender.ts` after `vite build`. `pnpm build` runs both.

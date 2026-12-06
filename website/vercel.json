@@ -1,21 +1,24 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- vercel.json",
   "buildCommand": "pnpm --filter solid-optimizer build && pnpm build",
   "outputDirectory": "dist/client",
-  "ignoreCommand": "bash scripts/ignore-build.sh",
-  "headers": [
+  "redirects": [
     {
-      "source": "/(.*)",
-      "headers": [
-        {
-          "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin"
-        },
-        {
-          "key": "Cross-Origin-Embedder-Policy",
-          "value": "require-corp"
-        }
-      ]
+      "source": "/",
+      "destination": "https://solid-optimizer.pages.dev/",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "destination": "https://solid-optimizer.pages.dev/:path*",
+      "permanent": true
     }
   ]
 }

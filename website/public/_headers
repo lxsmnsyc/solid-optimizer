@@ -1,0 +1,5 @@
+# The REPL runs both compilers as WebAssembly with threads, which needs
+# SharedArrayBuffer, and so a cross-origin isolated page.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

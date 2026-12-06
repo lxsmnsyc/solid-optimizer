@@ -34,7 +34,7 @@ export const ROUTES: readonly Route[] = [
     path: '/404/',
     title: 'Page not found · solid-optimizer',
     description: 'This page does not exist.',
-    // Vercel answers any path that has no file with `404.html` and a 404 status.
+    // Cloudflare Pages answers any path that has no file with `404.html` and a 404 status.
     file: '404.html',
   },
 ];
