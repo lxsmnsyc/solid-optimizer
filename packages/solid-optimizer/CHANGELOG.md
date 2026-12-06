@@ -1,5 +1,11 @@
 # solid-optimizer
 
+## 1.1.2
+
+### Patch Changes
+
+- a5054cd: The website moved to https://solid-optimizer.pages.dev. The README now links to it. Links to https://solid-optimizer.vercel.app redirect there.
+
 ## 1.1.1
 
 ### Patch Changes
